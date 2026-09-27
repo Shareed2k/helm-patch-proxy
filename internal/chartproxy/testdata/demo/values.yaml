@@ -1,0 +1,6 @@
+# Default values for demo.
+image:
+  registry: docker.io # upstream registry
+  repository: nginx
+replicas: 1
+debug: true

@@ -1,0 +1,9 @@
+diff --git a/templates/networkpolicy.yaml b/templates/networkpolicy.yaml
+new file mode 100644
+--- /dev/null
++++ b/templates/networkpolicy.yaml
+@@ -0,0 +1,4 @@
++apiVersion: networking.k8s.io/v1
++kind: NetworkPolicy
++metadata:
++  name: {{ .Release.Name }}

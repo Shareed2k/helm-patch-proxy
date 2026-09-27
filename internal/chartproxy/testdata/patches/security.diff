@@ -1,0 +1,9 @@
+diff --git a/templates/deployment.yaml b/templates/deployment.yaml
+--- a/templates/deployment.yaml
++++ b/templates/deployment.yaml
+@@ -9,3 +9,5 @@ spec:
+       containers:
+         - name: app
+           image: "{{ .Values.image.registry }}/{{ .Values.image.repository }}"
++          securityContext:
++            readOnlyRootFilesystem: true

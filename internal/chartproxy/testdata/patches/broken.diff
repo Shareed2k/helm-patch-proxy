@@ -1,0 +1,7 @@
+diff --git a/templates/deployment.yaml b/templates/deployment.yaml
+--- a/templates/deployment.yaml
++++ b/templates/deployment.yaml
+@@ -1,2 +1,2 @@
+-apiVersion: apps/v2
++apiVersion: apps/v3
+ kind: Deployment
