@@ -1,0 +1,108 @@
+package chartproxy
+
+import (
+	"bytes"
+	"io"
+	"log"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	ggcr "github.com/google/go-containerregistry/pkg/registry"
+	"go.yaml.in/yaml/v3"
+	chart "helm.sh/helm/v4/pkg/chart/v2"
+	"helm.sh/helm/v4/pkg/registry"
+	repo "helm.sh/helm/v4/pkg/repo/v1"
+	k8syaml "sigs.k8s.io/yaml"
+)
+
+// newUpstreams starts an HTTP chart repo serving demo 0.1.0 and an OCI registry
+// holding demo 0.2.0, and returns a config patching both.
+func newUpstreams(t *testing.T) (Config, *registry.Client) {
+	t.Helper()
+	t.Setenv("HELM_CONFIG_HOME", t.TempDir()) // hermetic registry credentials
+
+	v1 := demoTGZ(t, "0.1.0")
+	idx := repo.NewIndexFile()
+	md := &chart.Metadata{APIVersion: "v2", Name: "demo", Version: "0.1.0"}
+	if err := idx.MustAdd(md, "demo-0.1.0.tgz", "", sha256Hex(v1)); err != nil {
+		t.Fatal(err)
+	}
+	idxYAML, err := k8syaml.Marshal(idx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	httpUp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/index.yaml":
+			w.Write(idxYAML)
+		case "/demo-0.1.0.tgz":
+			w.Write(v1)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(httpUp.Close)
+
+	ociUp := httptest.NewServer(ggcr.New(ggcr.Logger(log.New(io.Discard, "", 0))))
+	t.Cleanup(ociUp.Close)
+	ociHost := strings.TrimPrefix(ociUp.URL, "http://")
+	rc, err := newRegistryClient(true, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rc.Push(demoTGZ(t, "0.2.0"), ociHost+"/charts/demo:0.2.0", registry.PushOptStrictMode(true)); err != nil {
+		t.Fatal(err)
+	}
+
+	var values yaml.Node
+	if err := yaml.Unmarshal([]byte("image:\n  registry: mirror.local\n"), &values); err != nil {
+		t.Fatal(err)
+	}
+	security := mustPatch(t, "security.diff", true)
+	return Config{Charts: []ChartSpec{
+		{Repository: httpUp.URL, Chart: "demo", Version: "0.1.0", Patches: []PatchSpec{security}, Values: *values.Content[0]},
+		{Repository: "oci://" + ociHost + "/charts", Chart: "demo", Version: "0.2.0", PlainHTTP: true, Patches: []PatchSpec{security}},
+	}}, rc
+}
+
+func assertPatched(t *testing.T, tgz []byte) {
+	t.Helper()
+	got, _ := fileContent(t, tgz, "templates/deployment.yaml")
+	if !strings.Contains(got, "readOnlyRootFilesystem: true") {
+		t.Errorf("deployment.yaml not patched:\n%s", got)
+	}
+}
+
+func TestBuild(t *testing.T) {
+	cfg, _ := newUpstreams(t)
+	arts, err := Build(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(arts) != 2 {
+		t.Fatalf("got %d artifacts, want 2", len(arts))
+	}
+	for _, a := range arts {
+		assertPatched(t, a.chart)
+	}
+	if v, _ := fileContent(t, arts[0].chart, "values.yaml"); !strings.Contains(v, "registry: mirror.local") {
+		t.Errorf("values not merged:\n%s", v)
+	}
+
+	again, err := Build(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range arts {
+		if !bytes.Equal(again[i].chart, arts[i].chart) || !again[i].created.Equal(arts[i].created) {
+			t.Errorf("build of %s is not deterministic", arts[i].meta.Version)
+		}
+	}
+
+	cfg.Charts = append(cfg.Charts, cfg.Charts[0])
+	if _, err := Build(cfg); err == nil || !strings.Contains(err.Error(), "duplicate") {
+		t.Errorf("err = %v, want duplicate", err)
+	}
+}
