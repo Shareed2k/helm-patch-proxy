@@ -2,6 +2,8 @@
 
 A registry of patched Helm charts. You list upstream charts, versions and patches in a config file; `helm-patch-proxy` fetches them, applies the patches and publishes the result. Clients use plain `helm` and never know the chart was changed. Templates are not rendered, so client values keep working.
 
+A runnable example with one diff and one values change lives in [`examples/podinfo`](examples/podinfo).
+
 ## Config
 
 ```yaml

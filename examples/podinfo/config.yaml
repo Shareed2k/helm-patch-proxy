@@ -1,0 +1,13 @@
+# Serve podinfo with one template diff and one default-values change.
+#   docker run -p 8080:8080 --read-only --tmpfs /tmp \
+#     -v "$PWD/examples/podinfo:/etc/helm-patch-proxy:ro" helm-patch-proxy
+listen: :8080
+charts:
+  - repository: oci://ghcr.io/stefanprodan/charts
+    chart: podinfo
+    version: 6.15.0
+    patches:
+      - file: podinfo.diff        # adds label patched-by: helm-patch-proxy to the Deployment
+        required: true
+    values:
+      replicaCount: 3             # upstream default is 1
