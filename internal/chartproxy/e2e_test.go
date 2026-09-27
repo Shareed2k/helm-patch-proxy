@@ -12,6 +12,7 @@ import (
 	ggcr "github.com/google/go-containerregistry/pkg/registry"
 	"go.yaml.in/yaml/v3"
 	chart "helm.sh/helm/v4/pkg/chart/v2"
+	"helm.sh/helm/v4/pkg/getter"
 	"helm.sh/helm/v4/pkg/registry"
 	repo "helm.sh/helm/v4/pkg/repo/v1"
 	k8syaml "sigs.k8s.io/yaml"
@@ -105,4 +106,112 @@ func TestBuild(t *testing.T) {
 	if _, err := Build(cfg); err == nil || !strings.Contains(err.Error(), "duplicate") {
 		t.Errorf("err = %v, want duplicate", err)
 	}
+}
+
+func TestServe(t *testing.T) {
+	cfg, rc := newUpstreams(t)
+	arts, err := Build(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := NewHandler(arts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := httptest.NewServer(h)
+	t.Cleanup(proxy.Close)
+	proxyHost := strings.TrimPrefix(proxy.URL, "http://")
+
+	t.Run("oci pull", func(t *testing.T) {
+		res, err := rc.Pull(proxyHost + "/demo:0.2.0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertPatched(t, res.Chart.Data)
+	})
+
+	t.Run("chart repo download matches index digest", func(t *testing.T) {
+		getters := getter.Providers{{Schemes: []string{"http"}, New: getter.NewHTTPGetter}}
+		u, err := repo.FindChartInRepoURL(proxy.URL, "demo", getters, repo.WithChartVersion("0.1.0"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		g, err := getter.NewHTTPGetter()
+		if err != nil {
+			t.Fatal(err)
+		}
+		buf, err := g.Get(u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertPatched(t, buf.Bytes())
+
+		resp, err := http.Get(proxy.URL + "/index.yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var idx repo.IndexFile
+		if err := k8syaml.Unmarshal(body, &idx); err != nil {
+			t.Fatal(err)
+		}
+		cv, err := idx.Get("demo", "0.1.0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		// helm's content cache is keyed by this digest: a mismatch serves stale upstream bytes.
+		if cv.Digest != sha256Hex(buf.Bytes()) {
+			t.Errorf("index digest %s does not match served chart", cv.Digest)
+		}
+	})
+
+	t.Run("unknown manifest", func(t *testing.T) {
+		resp, err := http.Get(proxy.URL + "/v2/demo/manifests/9.9.9")
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Errorf("status = %d, want 404", resp.StatusCode)
+		}
+	})
+
+	t.Run("registry is read-only", func(t *testing.T) {
+		req, err := http.NewRequest(http.MethodDelete, proxy.URL+"/v2/demo/manifests/0.2.0", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusMethodNotAllowed {
+			t.Errorf("DELETE status = %d, want 405", resp.StatusCode)
+		}
+	})
+
+	t.Run("replicas serve identical digests", func(t *testing.T) {
+		h2, err := NewHandler(arts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		replica := httptest.NewServer(h2)
+		t.Cleanup(replica.Close)
+		d1, err := rc.Resolve(proxyHost + "/demo:0.2.0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		d2, err := rc.Resolve(strings.TrimPrefix(replica.URL, "http://") + "/demo:0.2.0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d1.Digest != d2.Digest {
+			t.Errorf("manifest digest differs between replicas: %s vs %s", d1.Digest, d2.Digest)
+		}
+	})
 }
