@@ -430,7 +430,7 @@ func checkPatch(tgz []byte, name string, diff []byte) error {
 		return fmt.Errorf("load chart: %w", err)
 	}
 	opts := common.ReleaseOptions{Name: "release-name", Namespace: "default", IsInstall: true}
-	vals, err := util.ToRenderValues(ch, ch.Values, opts, common.DefaultCapabilities())
+	vals, err := util.ToRenderValues(ch, ch.Values, opts, common.DefaultCapabilities)
 	if err != nil {
 		return fmt.Errorf("render values: %w", err)
 	}

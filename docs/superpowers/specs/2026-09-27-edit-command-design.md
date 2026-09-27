@@ -30,7 +30,7 @@ helm-patch-proxy edit -repo oci://ghcr.io/maikumori/helm-charts -chart gotenberg
 9. **Сначала записать diff в `-patch`**, потом проверять:
    - `transform(оригинальный tgz, [этот diff, required])`;
    - `loader.LoadArchive`;
-   - `engine.Render` с дефолтными values, `common.DefaultCapabilities()` и release name `release-name`.
+   - `engine.Render` с дефолтными values, `common.DefaultCapabilities` и release name `release-name`.
 
    Если проверка упала: exit 1 с «patch saved to X but …». Повторный `edit` продолжит с сохранённого diff.
 10. Вывод в stdout: по одной строке на файл (`+N -M`, из `Patch.Stats()`) и готовый кусок `config.yaml`.
