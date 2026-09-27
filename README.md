@@ -73,9 +73,11 @@ The image is `distroless/static-debian13:nonroot` (uid 65532) and runs `serve -c
 ```bash
 helm pull oci://ghcr.io/stefanprodan/charts/podinfo --version 6.15.0 --untar && cd podinfo
 git init -q && git add -A && git commit -qm upstream
-# edit files
-git diff > ../patches/podinfo.diff
+# edit, add or delete files
+git add -A && git diff --cached > ../patches/podinfo.diff
 ```
+
+`git add -A` first so the diff also contains new and deleted files (plain `git diff` skips both). When you bump the chart version, check the diff still applies: `helm pull` the new version, then `git apply --check ../patches/podinfo.diff` inside it.
 
 Paths in the diff are relative to the chart root. Subcharts are directories in packaged charts, so a subchart template is patched with its path, e.g. `charts/grafana/templates/service.yaml`. For subchart values you don't need a diff at all: set them under the subchart's key in `values` (e.g. `grafana: {image: {registry: mirror.local}}`). New and deleted files are supported; renames, copies and binary diffs are not.
 
