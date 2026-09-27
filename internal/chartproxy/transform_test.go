@@ -83,3 +83,31 @@ func TestTransformPassthroughAndDeterminism(t *testing.T) {
 		t.Fatalf("transform is not deterministic: %v %v", errA, errB)
 	}
 }
+
+func TestTransformValues(t *testing.T) {
+	t.Parallel()
+	var doc yaml.Node
+	src := "image:\n  registry: mirror.local\ndebug: null\nextra: 1\n"
+	if err := yaml.Unmarshal([]byte(src), &doc); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := transform(demoTGZ(t, "0.1.0"), nil, *doc.Content[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := fileContent(t, out, "values.yaml")
+	for _, want := range []string{
+		"# Default values for demo.",
+		"registry: mirror.local # upstream registry",
+		"repository: nginx",
+		"extra: 1",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("values.yaml missing %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "debug:") {
+		t.Errorf("null must delete key:\n%s", got)
+	}
+}

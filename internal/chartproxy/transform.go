@@ -39,6 +39,11 @@ func transform(tgz []byte, patches []PatchSpec, values yaml.Node) ([]byte, error
 		}
 		files = patched
 	}
+	if values.Kind != 0 {
+		if files, err = mergeValuesFile(files, values); err != nil {
+			return nil, err
+		}
+	}
 	return pack(files)
 }
 
@@ -121,4 +126,74 @@ func applyDiff(files []*archive.BufferedFile, diff []byte) ([]*archive.BufferedF
 		}
 	}
 	return out, nil
+}
+
+func mergeValuesFile(files []*archive.BufferedFile, values yaml.Node) ([]*archive.BufferedFile, error) {
+	i := indexOf(files, "values.yaml")
+	var doc yaml.Node
+	if i >= 0 {
+		if err := yaml.Unmarshal(files[i].Data, &doc); err != nil {
+			return nil, fmt.Errorf("parse values.yaml: %w", err)
+		}
+	}
+	if len(doc.Content) == 0 { // missing, empty or comment-only file
+		doc.Kind = yaml.DocumentNode
+		doc.Content = []*yaml.Node{{Kind: yaml.MappingNode, Tag: "!!map"}}
+	}
+	if doc.Content[0].Kind != yaml.MappingNode {
+		return nil, errors.New("values.yaml is not a mapping")
+	}
+	mergeNodes(doc.Content[0], &values)
+
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(&doc); err != nil {
+		return nil, fmt.Errorf("encode values.yaml: %w", err)
+	}
+	if err := enc.Close(); err != nil {
+		return nil, fmt.Errorf("encode values.yaml: %w", err)
+	}
+	merged := &archive.BufferedFile{Name: "values.yaml", ModTime: chartModTime(files), Data: buf.Bytes()}
+	out := slices.Clone(files)
+	if i < 0 {
+		return append(out, merged), nil
+	}
+	merged.ModTime = files[i].ModTime
+	out[i] = merged
+	return out, nil
+}
+
+// mergeNodes merges src into dst the way Helm merges values: maps recurse, anything
+// else replaces, null deletes. dst comments survive.
+func mergeNodes(dst, src *yaml.Node) {
+	for i := 0; i+1 < len(src.Content); i += 2 {
+		key, val := src.Content[i], src.Content[i+1]
+		j := mappingIndex(dst, key.Value)
+		isNull := val.ShortTag() == "!!null"
+		switch {
+		case j < 0 && isNull:
+		case j < 0:
+			dst.Content = append(dst.Content, key, val)
+		case isNull:
+			dst.Content = slices.Delete(dst.Content, j, j+2)
+		case dst.Content[j+1].Kind == yaml.MappingNode && val.Kind == yaml.MappingNode:
+			mergeNodes(dst.Content[j+1], val)
+		default:
+			v := *val
+			if v.LineComment == "" {
+				v.LineComment = dst.Content[j+1].LineComment
+			}
+			dst.Content[j+1] = &v
+		}
+	}
+}
+
+func mappingIndex(m *yaml.Node, key string) int {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			return i
+		}
+	}
+	return -1
 }
