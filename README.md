@@ -1,0 +1,70 @@
+# helm-patch-proxy
+
+A registry of patched Helm charts. You list upstream charts, versions and patches in a config file; `helm-patch-proxy` fetches them, applies the patches and publishes the result. Clients use plain `helm` and never know the chart was changed. Templates are not rendered, so client values keep working.
+
+## Config
+
+```yaml
+listen: :8080
+tls: {certFile: "", keyFile: ""}          # optional
+charts:
+  - repository: oci://ghcr.io/stefanprodan/charts   # or https://... (classic chart repo)
+    chart: podinfo
+    version: 6.15.0
+    username: ${REG_USER}                 # optional; ${ENV} is expanded in username/password only
+    password: ${REG_PASS}
+    plainHTTP: false
+    patches:                              # applied first, against the pristine upstream files
+      - file: patches/podinfo.diff        # relative to this config file
+        required: true                    # false: skip with a warning when it does not apply
+    values:                               # then merged into the chart's default values.yaml
+      replicaCount: 3
+```
+
+- `values` are merged like Helm merges values: maps recurse, anything else replaces, `null` deletes the key, lists are replaced whole. Comments in `values.yaml` are kept. Client `-f`/`--set` values still override these defaults.
+- A chart without `patches` and `values` is served byte-for-byte as upstream.
+- Everything is built at startup. Any failure (upstream error, a `required` patch that does not apply, an invalid chart, a duplicate name@version) stops the process with exit code 1 and lists every broken chart. Restart to apply a new config.
+
+## Modes
+
+```bash
+helm-patch-proxy serve -config config.yaml
+helm-patch-proxy push -config config.yaml -to oci://harbor.example.com/charts
+```
+
+`serve` exposes an OCI registry under `/v2/` (go-containerregistry, read-only: anything but GET/HEAD gets 405), a classic chart repository (`/index.yaml`, `/charts/*.tgz`) and `/healthz`. Digests are deterministic, so several replicas behind a load balancer serve identical content.
+
+`push` publishes the same charts to an existing OCI registry. Credentials come from `helm registry login`; add `-plain-http` for a plain-HTTP registry.
+
+Clients:
+
+```bash
+helm install web oci://proxy:8080/podinfo --version 6.15.0
+helm repo add patched http://proxy:8080 && helm install web patched/podinfo
+```
+
+```yaml
+# Chart.yaml of a parent chart
+dependencies:
+  - name: podinfo
+    version: 6.15.0
+    repository: oci://proxy:8080
+```
+
+## Writing a patch
+
+```bash
+helm pull oci://ghcr.io/stefanprodan/charts/podinfo --version 6.15.0 --untar && cd podinfo
+git init -q && git add -A && git commit -qm upstream
+# edit files
+git diff > ../patches/podinfo.diff
+```
+
+Paths in the diff are relative to the chart root. New and deleted files are supported; renames, copies and binary diffs are not.
+
+## Limitations
+
+- `helm install --verify` does not work for patched charts: the provenance signature no longer matches.
+- Subcharts vendored as `charts/*.tgz` cannot be patched. After repackaging they are stored as directories, the same way `helm package` does it.
+- Comments in the `Chart.yaml` of a patched chart are lost, because helm rewrites that file from the chart metadata.
+- No client authentication. Put the service behind an ingress or network policy.

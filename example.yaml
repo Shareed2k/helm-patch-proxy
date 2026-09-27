@@ -1,0 +1,7 @@
+listen: :8080
+charts:
+  - repository: oci://ghcr.io/stefanprodan/charts
+    chart: podinfo
+    version: 6.15.0
+    values:
+      replicaCount: 3
