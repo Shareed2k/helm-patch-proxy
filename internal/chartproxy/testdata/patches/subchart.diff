@@ -1,0 +1,10 @@
+diff --git a/charts/sub/templates/configmap.yaml b/charts/sub/templates/configmap.yaml
+index 1df8934..8abe9c0 100644
+--- a/charts/sub/templates/configmap.yaml
++++ b/charts/sub/templates/configmap.yaml
+@@ -3,4 +3,4 @@ kind: ConfigMap
+ metadata:
+   name: {{ .Release.Name }}-sub
+ data:
+-  mode: upstream
++  mode: patched

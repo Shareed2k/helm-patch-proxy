@@ -60,11 +60,11 @@ git init -q && git add -A && git commit -qm upstream
 git diff > ../patches/podinfo.diff
 ```
 
-Paths in the diff are relative to the chart root. New and deleted files are supported; renames, copies and binary diffs are not.
+Paths in the diff are relative to the chart root. Subcharts are directories in packaged charts, so a subchart template is patched with its path, e.g. `charts/grafana/templates/service.yaml`. For subchart values you don't need a diff at all: set them under the subchart's key in `values` (e.g. `grafana: {image: {registry: mirror.local}}`). New and deleted files are supported; renames, copies and binary diffs are not.
 
 ## Limitations
 
 - `helm install --verify` does not work for patched charts: the provenance signature no longer matches.
-- Subcharts vendored as `charts/*.tgz` cannot be patched. After repackaging they are stored as directories, the same way `helm package` does it.
+- A subchart shipped as a nested `charts/*.tgz` cannot be diffed. `helm package` never produces that layout, so it only shows up in archives built by hand.
 - Comments in the `Chart.yaml` of a patched chart are lost, because helm rewrites that file from the chart metadata.
 - No client authentication. Put the service behind an ingress or network policy.

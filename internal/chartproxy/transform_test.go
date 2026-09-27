@@ -32,6 +32,12 @@ func TestTransformDiffs(t *testing.T) {
 			want:     "kind: NetworkPolicy",
 		},
 		{
+			name:     "subchart diff applied",
+			patches:  []PatchSpec{mustPatch(t, "subchart.diff", true)},
+			wantFile: "charts/sub/templates/configmap.yaml",
+			want:     "mode: patched",
+		},
+		{
 			name:    "required broken diff fails",
 			patches: []PatchSpec{mustPatch(t, "broken.diff", true)},
 			wantErr: "broken.diff",
