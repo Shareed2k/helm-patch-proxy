@@ -215,3 +215,27 @@ func TestServe(t *testing.T) {
 		}
 	})
 }
+
+func TestPush(t *testing.T) {
+	cfg, rc := newUpstreams(t)
+	arts, err := Build(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := httptest.NewServer(ggcr.New(ggcr.Logger(log.New(io.Discard, "", 0))))
+	t.Cleanup(target.Close)
+	host := strings.TrimPrefix(target.URL, "http://")
+
+	if err := Push(arts, "oci://"+host+"/mirror", true); err != nil {
+		t.Fatal(err)
+	}
+	res, err := rc.Pull(host + "/mirror/demo:0.1.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertPatched(t, res.Chart.Data)
+
+	if err := Push(arts, "https://"+host, true); err == nil {
+		t.Error("non-oci target must fail")
+	}
+}

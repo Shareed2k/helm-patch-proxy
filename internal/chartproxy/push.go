@@ -3,6 +3,7 @@ package chartproxy
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -27,4 +28,22 @@ func pushAll(client *registry.Client, arts []Artifact, base string) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// Push uploads every artifact to target (oci://host/path). Credentials come from
+// `helm registry login`, exactly like the helm CLI.
+func Push(arts []Artifact, target string, plainHTTP bool) error {
+	base, ok := strings.CutPrefix(target, "oci://")
+	if !ok {
+		return fmt.Errorf("push target %q: want oci://", target)
+	}
+	client, err := newRegistryClient(plainHTTP, "", "")
+	if err != nil {
+		return err
+	}
+	if err := pushAll(client, arts, base); err != nil {
+		return err
+	}
+	slog.Info("pushed", "target", target, "charts", len(arts))
+	return nil
 }
