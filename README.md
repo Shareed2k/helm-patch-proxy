@@ -51,6 +51,21 @@ dependencies:
     repository: oci://proxy:8080
 ```
 
+## Container
+
+```bash
+docker build -t helm-patch-proxy .
+docker run -p 8080:8080 --read-only --tmpfs /tmp \
+  -v "$PWD/config.yaml:/etc/helm-patch-proxy/config.yaml:ro" helm-patch-proxy
+```
+
+The image is `distroless/static-debian13:nonroot` (uid 65532) and runs `serve -config /etc/helm-patch-proxy/config.yaml` by default. Mount the config and its patch files together in `/etc/helm-patch-proxy/`, because patch paths are relative to the config. In Kubernetes:
+
+- `/tmp` must be writable (helm repackages charts there): with `readOnlyRootFilesystem: true`, mount an `emptyDir` at `/tmp`.
+- Upstream credentials: pass them as env vars from a Secret and reference them as `${VAR}` in `username`/`password`.
+- `push` credentials: mount a `helm registry login` credentials file at `/home/nonroot/.config/helm/registry/config.json`.
+- Probes: `GET /healthz`. The pod only starts listening after every chart is built, so a broken config never becomes ready.
+
 ## Writing a patch
 
 ```bash
