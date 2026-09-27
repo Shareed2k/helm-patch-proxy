@@ -1,0 +1,12 @@
+diff --git a/charts/sub/templates/configmap.yaml b/charts/sub/templates/configmap.yaml
+deleted file mode 100644
+index 1df8934..0000000
+--- a/charts/sub/templates/configmap.yaml
++++ /dev/null
+@@ -1,6 +0,0 @@
+-apiVersion: v1
+-kind: ConfigMap
+-metadata:
+-  name: {{ .Release.Name }}-sub
+-data:
+-  mode: upstream

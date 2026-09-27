@@ -1,0 +1,13 @@
+# gotenberg without chart-managed scaling: the Deployment gets no `replicas`
+# field and the HorizontalPodAutoscaler template is removed, so an external
+# autoscaler (or GitOps) owns the replica count.
+#   docker run -p 8080:8080 --read-only --tmpfs /tmp \
+#     -v "$PWD/examples/gotenberg:/etc/helm-patch-proxy:ro" helm-patch-proxy
+listen: :8080
+charts:
+  - repository: oci://ghcr.io/maikumori/helm-charts
+    chart: gotenberg
+    version: 1.24.0
+    patches:
+      - file: gotenberg.diff      # drops replicas from templates/deployment.yaml, deletes templates/hpa.yaml
+        required: true

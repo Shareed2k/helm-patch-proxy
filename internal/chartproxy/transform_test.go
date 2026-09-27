@@ -18,6 +18,7 @@ func TestTransformDiffs(t *testing.T) {
 		wantErr  string
 		wantFile string
 		want     string
+		gone     string // file that must no longer exist
 	}{
 		{
 			name:     "diff applied",
@@ -36,6 +37,13 @@ func TestTransformDiffs(t *testing.T) {
 			patches:  []PatchSpec{mustPatch(t, "subchart.diff", true)},
 			wantFile: "charts/sub/templates/configmap.yaml",
 			want:     "mode: patched",
+		},
+		{
+			name:     "file deleted",
+			patches:  []PatchSpec{mustPatch(t, "delete-file.diff", true)},
+			wantFile: "templates/deployment.yaml",
+			want:     "kind: Deployment",
+			gone:     "charts/sub/templates/configmap.yaml",
 		},
 		{
 			name:    "required broken diff fails",
@@ -68,6 +76,9 @@ func TestTransformDiffs(t *testing.T) {
 			got, ok := fileContent(t, out, tt.wantFile)
 			if !ok || !strings.Contains(got, tt.want) {
 				t.Errorf("%s = %q, want containing %q", tt.wantFile, got, tt.want)
+			}
+			if _, ok := fileContent(t, out, tt.gone); tt.gone != "" && ok {
+				t.Errorf("%s still present", tt.gone)
 			}
 		})
 	}
