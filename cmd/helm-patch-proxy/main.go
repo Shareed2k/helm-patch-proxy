@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"fmt"
@@ -16,29 +17,61 @@ import (
 
 const usage = `usage:
   helm-patch-proxy serve [-config config.yaml]
-  helm-patch-proxy push  [-config config.yaml] -to oci://registry/path [-plain-http]`
+  helm-patch-proxy push  [-config config.yaml] -to oci://registry/path [-plain-http]
+  helm-patch-proxy edit  -repo oci://host/path -chart name -version x.y.z -patch file.diff [-editor "code --wait"]`
 
 func main() {
 	os.Exit(run(os.Args[1:]))
 }
 
 func run(args []string) int {
-	if len(args) == 0 || (args[0] != "serve" && args[0] != "push") {
+	if len(args) == 0 {
 		fmt.Fprintln(os.Stderr, usage)
 		return 2
 	}
 	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
-	configPath := fs.String("config", "config.yaml", "config file")
-	to := fs.String("to", "", "push: target registry, oci://host/path")
-	plainHTTP := fs.Bool("plain-http", false, "push: use plain HTTP for the target registry")
-	if err := fs.Parse(args[1:]); err != nil {
+	var cmd func() error
+	switch args[0] {
+	case "serve", "push":
+		configPath := fs.String("config", "config.yaml", "config file")
+		to := fs.String("to", "", "push: target registry, oci://host/path")
+		plainHTTP := fs.Bool("plain-http", false, "push: use plain HTTP for the target registry")
+		if err := fs.Parse(args[1:]); err != nil {
+			return 2
+		}
+		if args[0] == "push" && *to == "" {
+			fmt.Fprintln(os.Stderr, "push: -to is required")
+			return 2
+		}
+		cmd = func() error { return execute(args[0], *configPath, *to, *plainHTTP) }
+	case "edit":
+		var spec chartproxy.ChartSpec
+		fs.StringVar(&spec.Repository, "repo", "", "upstream repository, oci://... or https://...")
+		fs.StringVar(&spec.Chart, "chart", "", "chart name")
+		fs.StringVar(&spec.Version, "version", "", "chart version")
+		patch := fs.String("patch", "", "diff file to continue from (if it exists) and to write")
+		editor := fs.String("editor", cmp.Or(os.Getenv("VISUAL"), os.Getenv("EDITOR"), "vi"),
+			"editor command; the chart directory is appended")
+		if err := fs.Parse(args[1:]); err != nil {
+			return 2
+		}
+		if spec.Repository == "" || spec.Chart == "" || spec.Version == "" || *patch == "" {
+			fmt.Fprintln(os.Stderr, "edit: -repo, -chart, -version and -patch are required")
+			return 2
+		}
+		cmd = func() error {
+			return chartproxy.Edit(chartproxy.EditOptions{
+				Chart:     spec,
+				PatchFile: *patch,
+				Editor:    chartproxy.CommandEditor(*editor),
+				Out:       os.Stdout,
+			})
+		}
+	default:
+		fmt.Fprintln(os.Stderr, usage)
 		return 2
 	}
-	if args[0] == "push" && *to == "" {
-		fmt.Fprintln(os.Stderr, "push: -to is required")
-		return 2
-	}
-	if err := execute(args[0], *configPath, *to, *plainHTTP); err != nil {
+	if err := cmd(); err != nil {
 		slog.Error(args[0]+" failed", "err", err)
 		return 1
 	}

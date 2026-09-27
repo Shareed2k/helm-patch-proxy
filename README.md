@@ -32,6 +32,7 @@ charts:
 ```bash
 helm-patch-proxy serve -config config.yaml
 helm-patch-proxy push -config config.yaml -to oci://harbor.example.com/charts
+helm-patch-proxy edit -repo oci://... -chart NAME -version X.Y.Z -patch file.diff
 ```
 
 `serve` exposes an OCI registry under `/v2/` (go-containerregistry, read-only: anything but GET/HEAD gets 405), a classic chart repository (`/index.yaml`, `/charts/*.tgz`) and `/healthz`. Digests are deterministic, so several replicas behind a load balancer serve identical content.
@@ -70,14 +71,28 @@ The image is `distroless/static-debian13:nonroot` (uid 65532) and runs `serve -c
 
 ## Writing a patch
 
+`edit` downloads the pristine chart, opens it in your editor and, when the editor exits, writes the diff and checks it with the same code `serve` uses (apply, load, render with default values):
+
+```bash
+helm-patch-proxy edit -repo oci://ghcr.io/maikumori/helm-charts -chart gotenberg -version 1.24.0 \
+  -patch examples/gotenberg/gotenberg.diff -editor "code --wait"
+```
+
+- If the patch file already exists it is applied first, so running `edit` again continues where you left off. Only the diff against the pristine chart is ever written.
+- The editor comes from `-editor`, then `$VISUAL`, then `$EDITOR`, then `vi`; the chart directory is appended as the last argument. GUI editors need their wait flag (`code --wait`, `subl -w`).
+- No `git` binary is needed: the baseline lives in an in-memory repository (go-git), the temp directory holds only chart files.
+- The diff is saved before it is checked. If the check fails (for example a template no longer renders), fix it with another `edit` run.
+- Moving a file is recorded as delete plus add, which the proxy can apply.
+- When you bump the chart version, run `edit` with the new `-version`: if the old diff no longer applies you get an error before the editor opens, and you redo the change on the new version.
+
+Without `edit`, the same diff can be made by hand:
+
 ```bash
 helm pull oci://ghcr.io/stefanprodan/charts/podinfo --version 6.15.0 --untar && cd podinfo
 git init -q && git add -A && git commit -qm upstream
 # edit, add or delete files
 git add -A && git diff --cached > ../patches/podinfo.diff
 ```
-
-`git add -A` first so the diff also contains new and deleted files (plain `git diff` skips both). When you bump the chart version, check the diff still applies: `helm pull` the new version, then `git apply --check ../patches/podinfo.diff` inside it.
 
 Paths in the diff are relative to the chart root. Subcharts are directories in packaged charts, so a subchart template is patched with its path, e.g. `charts/grafana/templates/service.yaml`. For subchart values you don't need a diff at all: set them under the subchart's key in `values` (e.g. `grafana: {image: {registry: mirror.local}}`). New and deleted files are supported; renames, copies and binary diffs are not.
 
