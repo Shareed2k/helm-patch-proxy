@@ -2,6 +2,7 @@ package chartproxy
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"log/slog"
 	"time"
 
+	"gocloud.dev/blob"
 	chart "helm.sh/helm/v4/pkg/chart/v2"
 	"helm.sh/helm/v4/pkg/chart/v2/loader"
 )
@@ -23,13 +25,26 @@ type Artifact struct {
 
 // Build fetches and patches every configured chart. It keeps going after a failure
 // so one run reports every broken chart.
-func Build(cfg Config) ([]Artifact, error) {
+func Build(ctx context.Context, cfg Config) ([]Artifact, error) {
+	var cache *blob.Bucket
+	if cfg.Cache != "" {
+		b, err := blob.OpenBucket(ctx, cfg.Cache)
+		if err != nil {
+			return nil, fmt.Errorf("open cache %s: %w", cfg.Cache, err)
+		}
+		defer func() {
+			if err := b.Close(); err != nil {
+				slog.Warn("close cache", "err", err)
+			}
+		}()
+		cache = b
+	}
 	arts := make([]Artifact, 0, len(cfg.Charts))
 	seen := map[string]bool{}
 	var errs []error
 	// ponytail: sequential fetch, errgroup if startup time with many charts matters
 	for _, spec := range cfg.Charts {
-		a, err := buildOne(spec)
+		a, err := buildOne(ctx, cache, spec)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", spec.ref(), err))
 			continue
@@ -49,8 +64,8 @@ func Build(cfg Config) ([]Artifact, error) {
 	return arts, nil
 }
 
-func buildOne(spec ChartSpec) (Artifact, error) {
-	raw, err := fetch(spec)
+func buildOne(ctx context.Context, cache *blob.Bucket, spec ChartSpec) (Artifact, error) {
+	raw, err := fetchCached(ctx, cache, spec)
 	if err != nil {
 		return Artifact{}, err
 	}

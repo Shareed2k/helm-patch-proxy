@@ -19,8 +19,9 @@ import (
 )
 
 // newUpstreams starts an HTTP chart repo serving demo 0.1.0 and an OCI registry
-// holding demo 0.2.0, and returns a config patching both.
-func newUpstreams(t *testing.T) (Config, *registry.Client) {
+// holding demo 0.2.0, and returns a config patching both plus a func that stops
+// both upstreams (to simulate an outage).
+func newUpstreams(t *testing.T) (Config, *registry.Client, func()) {
 	t.Helper()
 	t.Setenv("HELM_CONFIG_HOME", t.TempDir()) // hermetic registry credentials
 
@@ -65,7 +66,7 @@ func newUpstreams(t *testing.T) (Config, *registry.Client) {
 	return Config{Charts: []ChartSpec{
 		{Repository: httpUp.URL, Chart: "demo", Version: "0.1.0", Patches: []PatchSpec{security}, Values: *values.Content[0]},
 		{Repository: "oci://" + ociHost + "/charts", Chart: "demo", Version: "0.2.0", PlainHTTP: true, Patches: []PatchSpec{security}},
-	}}, rc
+	}}, rc, func() { httpUp.Close(); ociUp.Close() }
 }
 
 func assertPatched(t *testing.T, tgz []byte) {
@@ -77,8 +78,8 @@ func assertPatched(t *testing.T, tgz []byte) {
 }
 
 func TestBuild(t *testing.T) {
-	cfg, _ := newUpstreams(t)
-	arts, err := Build(cfg)
+	cfg, _, _ := newUpstreams(t)
+	arts, err := Build(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +93,7 @@ func TestBuild(t *testing.T) {
 		t.Errorf("values not merged:\n%s", v)
 	}
 
-	again, err := Build(cfg)
+	again, err := Build(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,14 +104,14 @@ func TestBuild(t *testing.T) {
 	}
 
 	cfg.Charts = append(cfg.Charts, cfg.Charts[0])
-	if _, err := Build(cfg); err == nil || !strings.Contains(err.Error(), "duplicate") {
+	if _, err := Build(t.Context(), cfg); err == nil || !strings.Contains(err.Error(), "duplicate") {
 		t.Errorf("err = %v, want duplicate", err)
 	}
 }
 
 func TestServe(t *testing.T) {
-	cfg, rc := newUpstreams(t)
-	arts, err := Build(cfg)
+	cfg, rc, _ := newUpstreams(t)
+	arts, err := Build(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,8 +218,8 @@ func TestServe(t *testing.T) {
 }
 
 func TestPush(t *testing.T) {
-	cfg, rc := newUpstreams(t)
-	arts, err := Build(cfg)
+	cfg, rc, _ := newUpstreams(t)
+	arts, err := Build(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

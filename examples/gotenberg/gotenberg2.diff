@@ -1,0 +1,14 @@
+diff --git a/templates/deployment.yaml b/templates/deployment.yaml
+index c599a13479db762f3492effdc346e1e86f82ea77..32c50e66a9166b380653b620f00cd7b96ea84e58 100644
+--- a/templates/deployment.yaml
++++ b/templates/deployment.yaml
+@@ -5,9 +5,6 @@   name: {{ include "gotenberg.fullname" . }}
+   labels:
+     {{- include "gotenberg.labels" . | nindent 4 }}
+ spec:
+-  {{- if not .Values.autoscaling.enabled }}
+-  replicas: {{ .Values.replicaCount }}
+-  {{- end }}
+   {{- with .Values.strategy }}
+   strategy:
+     {{- toYaml . | nindent 4 }}

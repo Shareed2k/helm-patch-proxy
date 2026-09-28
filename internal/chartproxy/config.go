@@ -16,6 +16,7 @@ import (
 type Config struct {
 	Listen string      `yaml:"listen"`
 	TLS    TLSConfig   `yaml:"tls"`
+	Cache  string      `yaml:"cache"` // gocloud.dev/blob URL (file://, gs://, s3://); empty disables the cache
 	Charts []ChartSpec `yaml:"charts"`
 }
 

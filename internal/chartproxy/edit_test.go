@@ -12,7 +12,7 @@ import (
 )
 
 func TestEdit(t *testing.T) {
-	cfg, _ := newUpstreams(t)
+	cfg, _, _ := newUpstreams(t)
 	spec := cfg.Charts[0] // HTTP repo, demo 0.1.0
 	spec.Patches, spec.Values = nil, yaml.Node{}
 	upstream, err := fetch(spec)

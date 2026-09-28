@@ -13,6 +13,9 @@ import (
 	"time"
 
 	"github.com/Shareed2k/helm-patch-proxy/internal/chartproxy"
+	_ "gocloud.dev/blob/fileblob"
+	_ "gocloud.dev/blob/gcsblob"
+	_ "gocloud.dev/blob/s3blob"
 )
 
 const usage = `usage:
@@ -29,6 +32,9 @@ func run(args []string) int {
 		fmt.Fprintln(os.Stderr, usage)
 		return 2
 	}
+	// Also keeps Ctrl+C in a terminal editor from killing edit mid-session.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	var cmd func() error
 	switch args[0] {
@@ -43,7 +49,7 @@ func run(args []string) int {
 			fmt.Fprintln(os.Stderr, "push: -to is required")
 			return 2
 		}
-		cmd = func() error { return execute(args[0], *configPath, *to, *plainHTTP) }
+		cmd = func() error { return execute(ctx, args[0], *configPath, *to, *plainHTTP) }
 	case "edit":
 		var spec chartproxy.ChartSpec
 		fs.StringVar(&spec.Repository, "repo", "", "upstream repository, oci://... or https://...")
@@ -78,29 +84,27 @@ func run(args []string) int {
 	return 0
 }
 
-func execute(cmd, configPath, to string, plainHTTP bool) error {
+func execute(ctx context.Context, cmd, configPath, to string, plainHTTP bool) error {
 	cfg, err := chartproxy.LoadConfig(configPath)
 	if err != nil {
 		return err
 	}
-	arts, err := chartproxy.Build(cfg)
+	arts, err := chartproxy.Build(ctx, cfg)
 	if err != nil {
 		return err
 	}
 	if cmd == "push" {
 		return chartproxy.Push(arts, to, plainHTTP)
 	}
-	return serve(cfg, arts)
+	return serve(ctx, cfg, arts)
 }
 
-func serve(cfg chartproxy.Config, arts []chartproxy.Artifact) error {
+func serve(ctx context.Context, cfg chartproxy.Config, arts []chartproxy.Artifact) error {
 	h, err := chartproxy.NewHandler(arts)
 	if err != nil {
 		return err
 	}
 	srv := &http.Server{Addr: cfg.Listen, Handler: h, ReadHeaderTimeout: 10 * time.Second}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	errc := make(chan error, 1)
 	go func() {
