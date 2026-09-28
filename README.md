@@ -9,6 +9,7 @@ Runnable examples: [`examples/podinfo`](examples/podinfo) (one diff and one valu
 ```yaml
 listen: :8080
 tls: {certFile: "", keyFile: ""}          # optional
+cache: gs://my-bucket?prefix=helm-patch-proxy/   # optional, see "Cache" below
 charts:
   - repository: oci://ghcr.io/stefanprodan/charts   # or https://... (classic chart repo)
     chart: podinfo
@@ -26,6 +27,24 @@ charts:
 - `values` are merged like Helm merges values: maps recurse, anything else replaces, `null` deletes the key, lists are replaced whole. Comments in `values.yaml` are kept. Client `-f`/`--set` values still override these defaults.
 - A chart without `patches` and `values` is served byte-for-byte as upstream.
 - Everything is built at startup. Any failure (upstream error, a `required` patch that does not apply, an invalid chart, a duplicate name@version) stops the process with exit code 1 and lists every broken chart. Restart to apply a new config.
+
+## Cache
+
+With `cache` set, the pristine upstream archives are kept in local or cloud storage, so `serve` and `push` start even when upstream is down, including right after you changed patches or values (patches are applied on every start, only the upstream download is cached).
+
+```yaml
+cache: file:///var/cache/hpp?create_dir=true                  # local disk
+cache: gs://my-bucket?prefix=helm-patch-proxy/                # GCS: Application Default Credentials / Workload Identity
+cache: s3://my-bucket?region=eu-west-1&prefix=hpp/            # S3: standard AWS credential chain / IRSA
+cache: s3://my-bucket?endpoint=https://minio:9000&use_path_style=true   # MinIO, R2 and other S3-compatible stores
+```
+
+URLs are [gocloud.dev/blob](https://gocloud.dev/howto/blob/) URLs; `prefix` works for every backend.
+
+- Cache first: an entry is keyed `<repository without scheme>/<chart>/<version>.tgz` and, once present, upstream is not asked again. A chart version is immutable, so entries never go stale; if upstream re-publishes a version you actually want, delete the entry.
+- A corrupt entry is re-downloaded and replaced. An unreadable or unwritable cache only logs a warning while upstream is reachable. An invalid `cache` URL stops the start.
+- `file://` in a container: mount a volume writable by uid 65532 (for example a PVC). Temp files are written next to the target, because `/tmp` is usually a different mount and a rename cannot cross mounts.
+- With several replicas prefer a bucket: every pod then shares one cache.
 
 ## Modes
 

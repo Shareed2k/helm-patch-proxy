@@ -5,12 +5,30 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"strings"
 
 	"gocloud.dev/blob"
 	"gocloud.dev/gcerrors"
 	"helm.sh/helm/v4/pkg/chart/loader/archive"
 )
+
+// cacheURL makes fileblob keep temp files next to the target unless the URL says
+// otherwise: in a container /tmp is usually tmpfs and the cache a volume, and the
+// final rename of a temp file cannot cross mounts.
+func cacheURL(raw string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", fmt.Errorf("parse cache URL: %w", err)
+	}
+	q := u.Query()
+	if u.Scheme != "file" || q.Has("no_tmp_dir") {
+		return raw, nil
+	}
+	q.Set("no_tmp_dir", "true")
+	u.RawQuery = q.Encode()
+	return u.String(), nil
+}
 
 // cacheKey names the pristine upstream archive of spec, for example
 // ghcr.io/maikumori/helm-charts/gotenberg/1.24.0.tgz.

@@ -72,3 +72,23 @@ func TestBuildCacheReplacesCorruptEntry(t *testing.T) {
 		t.Errorf("corrupt cache entry was not replaced: %v", err)
 	}
 }
+
+func TestCacheURL(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, in, want string
+	}{
+		{name: "file gets temp files next to target", in: "file:///cache?create_dir=true", want: "file:///cache?create_dir=true&no_tmp_dir=true"},
+		{name: "explicit no_tmp_dir kept", in: "file:///cache?no_tmp_dir=", want: "file:///cache?no_tmp_dir="},
+		{name: "cloud untouched", in: "gs://bucket?prefix=hpp/", want: "gs://bucket?prefix=hpp/"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := cacheURL(tt.in)
+			if err != nil || got != tt.want {
+				t.Errorf("cacheURL(%q) = %q, %v; want %q", tt.in, got, err, tt.want)
+			}
+		})
+	}
+}

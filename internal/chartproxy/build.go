@@ -28,7 +28,11 @@ type Artifact struct {
 func Build(ctx context.Context, cfg Config) ([]Artifact, error) {
 	var cache *blob.Bucket
 	if cfg.Cache != "" {
-		b, err := blob.OpenBucket(ctx, cfg.Cache)
+		u, err := cacheURL(cfg.Cache)
+		if err != nil {
+			return nil, err
+		}
+		b, err := blob.OpenBucket(ctx, u)
 		if err != nil {
 			return nil, fmt.Errorf("open cache %s: %w", cfg.Cache, err)
 		}
