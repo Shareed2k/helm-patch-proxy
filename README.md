@@ -28,6 +28,42 @@ charts:
 - A chart without `patches` and `values` is served byte-for-byte as upstream.
 - Everything is built at startup. Any failure (upstream error, a `required` patch that does not apply, an invalid chart, a duplicate name@version) stops the process with exit code 1 and lists every broken chart. Restart to apply a new config.
 
+## Argo CD
+
+Tested with Argo CD v3.5.3 (bundles helm 4.2.1): charts from the proxy sync like any other Helm chart, both over OCI and as a classic chart repository, and `valuesObject`/`values` from the Application are applied on top of the patched defaults.
+
+OCI (`repoURL` has no `oci://`; `insecureOCIForceHttp` only while the proxy serves plain HTTP):
+
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: helm-patch-proxy-oci
+  namespace: argocd
+  labels: {argocd.argoproj.io/secret-type: repository}
+stringData:
+  name: helm-patch-proxy-oci
+  type: helm
+  url: helm-patch-proxy.hpp.svc.cluster.local:8080
+  enableOCI: "true"
+  insecureOCIForceHttp: "true"
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: gotenberg, namespace: argocd}
+spec:
+  project: default
+  source:
+    repoURL: helm-patch-proxy.hpp.svc.cluster.local:8080
+    chart: gotenberg
+    targetRevision: 1.24.0          # ranges like 1.24.* work too
+  destination: {server: https://kubernetes.default.svc, namespace: gotenberg}
+```
+
+Classic chart repository: a secret with `type: helm` and `url: http://helm-patch-proxy.hpp.svc.cluster.local:8080`, and the same `url` as `repoURL`.
+
+Argo CD's repo-server caches a downloaded chart per repo, chart and version. After you change a patch or `values` for a version Argo CD already rendered, **hard refresh** the Application (UI "Hard Refresh", `argocd app get NAME --hard-refresh`, or annotation `argocd.argoproj.io/refresh=hard`): that drops the cached chart and pulls the new one. A normal refresh keeps serving the old render.
+
 ## Cache
 
 With `cache` set, the pristine upstream archives are kept in local or cloud storage, so `serve` and `push` start even when upstream is down, including right after you changed patches or values (patches are applied on every start, only the upstream download is cached).
