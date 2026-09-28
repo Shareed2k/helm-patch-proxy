@@ -1,8 +1,8 @@
 diff --git a/templates/deployment.yaml b/templates/deployment.yaml
-index c599a13..32c50e6 100644
+index c599a13479db762f3492effdc346e1e86f82ea77..32c50e66a9166b380653b620f00cd7b96ea84e58 100644
 --- a/templates/deployment.yaml
 +++ b/templates/deployment.yaml
-@@ -5,9 +5,6 @@ metadata:
+@@ -5,9 +5,6 @@   name: {{ include "gotenberg.fullname" . }}
    labels:
      {{- include "gotenberg.labels" . | nindent 4 }}
  spec:
@@ -14,7 +14,7 @@ index c599a13..32c50e6 100644
      {{- toYaml . | nindent 4 }}
 diff --git a/templates/hpa.yaml b/templates/hpa.yaml
 deleted file mode 100644
-index dd7ef25..0000000
+index dd7ef25759a922e05304b300c19fcc9fd9a89696..0000000000000000000000000000000000000000
 --- a/templates/hpa.yaml
 +++ /dev/null
 @@ -1,39 +0,0 @@
@@ -57,3 +57,19 @@ index dd7ef25..0000000
 -      {{- toYaml . | nindent 4 }}
 -    {{- end }}
 -{{- end }}
+diff --git a/values.yaml b/values.yaml
+index 18bc0e37f24d6232ed298c7faebebd471b16a95d..8efec029bfa598bb318c11879795fcc503d6e64f 100644
+--- a/values.yaml
++++ b/values.yaml
+@@ -5,9 +5,9 @@
+ # -- Specifies that chart can be used as a condition when it is a dependency.
+ # See https://helm.sh/docs/chart_best_practices/dependencies/#conditions-and-tags for more info.
+ # @ignored
+-enabled: true
++enabled: false
+ 
+-replicaCount: 1
++replicaCount: 2
+ 
+ image:
+   repository: gotenberg/gotenberg
