@@ -62,7 +62,21 @@ spec:
 
 Classic chart repository: a secret with `type: helm` and `url: http://helm-patch-proxy.hpp.svc.cluster.local:8080`, and the same `url` as `repoURL`.
 
-Argo CD's repo-server caches a downloaded chart per repo, chart and version. After you change a patch or `values` for a version Argo CD already rendered, **hard refresh** the Application (UI "Hard Refresh", `argocd app get NAME --hard-refresh`, or annotation `argocd.argoproj.io/refresh=hard`): that drops the cached chart and pulls the new one. A normal refresh keeps serving the old render.
+A chart in git that depends on a patched chart works the same way (tested with a wrapper chart whose `charts/*.tgz` is git-ignored): Argo CD runs `helm dependency build`, which pulls the dependency from the proxy.
+
+```yaml
+# Chart.yaml in git
+dependencies:
+- name: gotenberg
+  version: 1.25.0
+  repository: oci://helm-patch-proxy.hpp.svc.cluster.local:8080
+```
+
+- Regenerate `Chart.lock` after changing `repository` (`helm dependency update --plain-http` against the proxy), otherwise `helm dependency build` rejects the out-of-sync lock.
+- Keep `charts/*.tgz` out of git. A committed tgz is used as is and the proxy is never asked.
+- Add the OCI repository secret above for the proxy. With `insecureOCIForceHttp` Argo CD runs the whole `helm dependency build` with `--plain-http`, so a chart that also depends on an HTTPS registry breaks; put TLS in front of the proxy in that case and drop the flag.
+
+Argo CD caches a downloaded chart (and a chart built from git with its dependencies) per version. After you change a patch or `values` for a version Argo CD already rendered, **hard refresh** the Application (UI "Hard Refresh", `argocd app get NAME --hard-refresh`, or annotation `argocd.argoproj.io/refresh=hard`): that drops the cached chart and pulls the new one. A normal refresh keeps serving the old render.
 
 ## Cache
 
