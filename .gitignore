@@ -1,3 +1,5 @@
 /helm-patch-proxy
 /config.yaml
 /docs/superpowers/
+/dist/
+/.claude/

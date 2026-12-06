@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"syscall"
 	"time"
 
@@ -21,7 +22,11 @@ import (
 const usage = `usage:
   helm-patch-proxy serve [-config config.yaml]
   helm-patch-proxy push  [-config config.yaml] -to oci://registry/path [-plain-http]
-  helm-patch-proxy edit  -repo oci://host/path -chart name -version x.y.z -patch file.diff [-editor "code --wait"]`
+  helm-patch-proxy edit  -repo oci://host/path -chart name -version x.y.z -patch file.diff [-editor "code --wait"]
+  helm-patch-proxy version`
+
+// version is set at build time with -ldflags "-X main.version=...".
+var version string
 
 func main() {
 	os.Exit(run(os.Args[1:]))
@@ -73,6 +78,11 @@ func run(args []string) int {
 				Out:       os.Stdout,
 			})
 		}
+	case "version":
+		cmd = func() error {
+			fmt.Println(cmp.Or(version, moduleVersion()))
+			return nil
+		}
 	default:
 		fmt.Fprintln(os.Stderr, usage)
 		return 2
@@ -82,6 +92,15 @@ func run(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// moduleVersion covers binaries built without ldflags, e.g. by go install
+// module@vX.Y.Z.
+func moduleVersion() string {
+	if bi, ok := debug.ReadBuildInfo(); ok {
+		return bi.Main.Version
+	}
+	return "unknown"
 }
 
 func execute(ctx context.Context, cmd, configPath, to string, plainHTTP bool) error {

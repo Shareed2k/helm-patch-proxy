@@ -1,5 +1,5 @@
 diff --git a/templates/deployment.yaml b/templates/deployment.yaml
-index c599a13479db762f3492effdc346e1e86f82ea77..32c50e66a9166b380653b620f00cd7b96ea84e58 100644
+index ef85af7cc243728b08bf570874dcb4d8db108218..d79601b830491c45fc6926ae58e46fbe8eeb6568 100644
 --- a/templates/deployment.yaml
 +++ b/templates/deployment.yaml
 @@ -5,9 +5,6 @@   name: {{ include "gotenberg.fullname" . }}
@@ -12,64 +12,3 @@ index c599a13479db762f3492effdc346e1e86f82ea77..32c50e66a9166b380653b620f00cd7b9
    {{- with .Values.strategy }}
    strategy:
      {{- toYaml . | nindent 4 }}
-diff --git a/templates/hpa.yaml b/templates/hpa.yaml
-deleted file mode 100644
-index dd7ef25759a922e05304b300c19fcc9fd9a89696..0000000000000000000000000000000000000000
---- a/templates/hpa.yaml
-+++ /dev/null
-@@ -1,39 +0,0 @@
--{{- if .Values.autoscaling.enabled }}
--apiVersion: autoscaling/v2
--kind: HorizontalPodAutoscaler
--metadata:
--  name: {{ include "gotenberg.fullname" . }}
--  labels:
--    {{- include "gotenberg.labels" . | nindent 4 }}
--spec:
--  scaleTargetRef:
--    apiVersion: apps/v1
--    kind: Deployment
--    name: {{ include "gotenberg.fullname" . }}
--  minReplicas: {{ .Values.autoscaling.minReplicas }}
--  maxReplicas: {{ .Values.autoscaling.maxReplicas }}
--  {{- with .Values.autoscaling.behavior }}
--  behavior:
--    {{- toYaml . | nindent 4 }}
--  {{- end }}
--  metrics:
--    {{- if .Values.autoscaling.targetCPUUtilizationPercentage }}
--    - type: Resource
--      resource:
--        name: cpu
--        target:
--          type: Utilization
--          averageUtilization: {{ .Values.autoscaling.targetCPUUtilizationPercentage }}
--    {{- end }}
--    {{- if .Values.autoscaling.targetMemoryUtilizationPercentage }}
--    - type: Resource
--      resource:
--        name: memory
--        target:
--          type: Utilization
--          averageUtilization: {{ .Values.autoscaling.targetMemoryUtilizationPercentage }}
--    {{- end }}
--    {{- with .Values.autoscaling.extraMetrics }}
--      {{- toYaml . | nindent 4 }}
--    {{- end }}
--{{- end }}
-diff --git a/values.yaml b/values.yaml
-index 18bc0e37f24d6232ed298c7faebebd471b16a95d..8efec029bfa598bb318c11879795fcc503d6e64f 100644
---- a/values.yaml
-+++ b/values.yaml
-@@ -5,9 +5,9 @@
- # -- Specifies that chart can be used as a condition when it is a dependency.
- # See https://helm.sh/docs/chart_best_practices/dependencies/#conditions-and-tags for more info.
- # @ignored
--enabled: true
-+enabled: false
- 
--replicaCount: 1
-+replicaCount: 2
- 
- image:
-   repository: gotenberg/gotenberg

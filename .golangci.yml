@@ -1,0 +1,19 @@
+version: "2"
+
+linters:
+  # standard set (errcheck, govet, ineffassign, staticcheck, unused) plus:
+  enable:
+    - bodyclose
+    - errorlint
+    - misspell
+    - nolintlint
+    - unconvert
+    - usestdlibvars
+  exclusions:
+    # unchecked Close/Flush/Fprint*/os.RemoveAll
+    presets: [std-error-handling]
+
+formatters:
+  enable:
+    - gofmt
+    - goimports

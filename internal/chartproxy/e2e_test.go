@@ -38,9 +38,9 @@ func newUpstreams(t *testing.T) (Config, *registry.Client, func()) {
 	httpUp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/index.yaml":
-			w.Write(idxYAML)
+			_, _ = w.Write(idxYAML)
 		case "/demo-0.1.0.tgz":
-			w.Write(v1)
+			_, _ = w.Write(v1)
 		default:
 			http.NotFound(w, r)
 		}

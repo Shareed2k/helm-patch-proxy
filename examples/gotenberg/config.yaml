@@ -7,7 +7,7 @@ listen: :8080
 charts:
   - repository: oci://ghcr.io/maikumori/helm-charts
     chart: gotenberg
-    version: 1.24.0
+    version: 1.25.0
     patches:
-      - file: gotenberg.diff      # drops replicas from templates/deployment.yaml, deletes templates/hpa.yaml
+      - file: gotenberg.diff
         required: true
