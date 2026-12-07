@@ -101,6 +101,7 @@ URLs are [gocloud.dev/blob](https://gocloud.dev/howto/blob/) URLs; `prefix` work
 ```bash
 helm-patch-proxy serve -config config.yaml
 helm-patch-proxy push -config config.yaml -to oci://harbor.example.com/charts
+helm-patch-proxy check -config config.yaml
 helm-patch-proxy edit -repo oci://... -chart NAME -version X.Y.Z -patch file.diff
 helm-patch-proxy version
 ```
@@ -108,6 +109,8 @@ helm-patch-proxy version
 `serve` exposes an OCI registry under `/v2/` (go-containerregistry, read-only: anything but GET/HEAD gets 405), a classic chart repository (`/index.yaml`, `/charts/*.tgz`) and `/healthz`. Digests are deterministic, so several replicas behind a load balancer serve identical content.
 
 `push` publishes the same charts to an existing OCI registry. Credentials come from `helm registry login`; add `-plain-http` for a plain-HTTP registry.
+
+`check` builds every chart like `serve` and `push` do, then exits: 0 when all of them built, 1 with the list of broken charts otherwise. Nothing is served or pushed, so it fits a CI check on pull requests.
 
 `version` prints the build version: the release tag for release binaries and images, the module version for `go install ...@vX.Y.Z`.
 

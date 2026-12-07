@@ -22,6 +22,7 @@ import (
 const usage = `usage:
   helm-patch-proxy serve [-config config.yaml]
   helm-patch-proxy push  [-config config.yaml] -to oci://registry/path [-plain-http]
+  helm-patch-proxy check [-config config.yaml]
   helm-patch-proxy edit  -repo oci://host/path -chart name -version x.y.z -patch file.diff [-editor "code --wait"]
   helm-patch-proxy version`
 
@@ -43,7 +44,7 @@ func run(args []string) int {
 	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	var cmd func() error
 	switch args[0] {
-	case "serve", "push":
+	case "serve", "push", "check":
 		configPath := fs.String("config", "config.yaml", "config file")
 		to := fs.String("to", "", "push: target registry, oci://host/path")
 		plainHTTP := fs.Bool("plain-http", false, "push: use plain HTTP for the target registry")
@@ -112,8 +113,12 @@ func execute(ctx context.Context, cmd, configPath, to string, plainHTTP bool) er
 	if err != nil {
 		return err
 	}
-	if cmd == "push" {
+	switch cmd {
+	case "push":
 		return chartproxy.Push(arts, to, plainHTTP)
+	case "check":
+		slog.Info("all charts built", "charts", len(arts))
+		return nil
 	}
 	return serve(ctx, cfg, arts)
 }
