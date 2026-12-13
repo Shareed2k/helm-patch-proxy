@@ -11,7 +11,7 @@ require (
 	github.com/google/go-containerregistry v0.22.1
 	go.yaml.in/yaml/v3 v3.0.6
 	gocloud.dev v0.50.0
-	helm.sh/helm/v4 v4.3.2
+	helm.sh/helm/v4 v4.3.3
 	sigs.k8s.io/yaml v1.6.0
 )
 
